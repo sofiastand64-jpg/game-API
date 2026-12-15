@@ -20,7 +20,6 @@
    Модули: GameState, Renderer, InputHandler, TaskEngine, NarrativeEngine, AntiCheat
    ========================================================================= */
 
-/* ------------------------------ КОНСТАНТЫ ------------------------------ */
 const W = 1280, H = 720;
 const PAL = {
   bg:"#0b1026", bg2:"#131a3a", amber:"#ffb347", cyan:"#5ac8fa",
@@ -28,17 +27,13 @@ const PAL = {
   panel:"rgba(16,24,54,.88)", panel2:"rgba(24,34,74,.9)"
 };
 const FONT_MONO = "'Courier New', Courier, monospace";
-const FONT_UI   = "'Trebuchet MS', 'Segoe UI', sans-serif";
 
-/* ------------------------------ CANVAS ------------------------------ */
 const cv = document.getElementById("c");
 const ctx = cv.getContext("2d");
 
-/* ------------------------------ УТИЛИТЫ ------------------------------ */
 const clamp=(v,a,b)=>v<a?a:v>b?b:v;
-const lerp=(a,b,t)=>a+(b-a)*t;
 const rnd=(a,b)=>a+Math.random()*(b-a);
-function rr(x,y,w,h,r){ // rounded rect path
+function rr(x,y,w,h,r){
   r=Math.min(r,w/2,h/2);
   ctx.beginPath();
   ctx.moveTo(x+r,y); ctx.arcTo(x+w,y,x+w,y+h,r);
@@ -58,7 +53,7 @@ function wrapText(text,maxW,font){
   return lines;
 }
 
-/* ------------------------------ ЗВУК (WebAudio, опционально) ------------------------------ */
+/* ------------------------------ ЗВУК ------------------------------ */
 let AC=null;
 function beep(freq=440,dur=.08,type="square",vol=.04){
   try{
@@ -80,7 +75,7 @@ const sfx={
   alarm:()=>{beep(240,.3,"sawtooth",.05);}
 };
 
-/* ------------------------------ ЗВЁЗДЫ / ФОН ------------------------------ */
+/* ------------------------------ ЗВЁЗДЫ ------------------------------ */
 const stars=[];
 for(let i=0;i<220;i++){
   stars.push({x:rnd(0,W),y:rnd(0,H),z:rnd(.3,1.6),s:rnd(.4,1.6),tw:rnd(0,6.28)});
@@ -88,19 +83,16 @@ for(let i=0;i<220;i++){
 let pulseTimer=0, pulse=null;
 
 function drawSpace(t,dt){
-  // градиент
   const g=ctx.createLinearGradient(0,0,0,H);
   g.addColorStop(0,"#070b1c"); g.addColorStop(.55,"#0b1026"); g.addColorStop(1,"#0a0e20");
   ctx.fillStyle=g; ctx.fillRect(0,0,W,H);
 
-  // туманность
   const ng=ctx.createRadialGradient(W*.75,H*.28,10,W*.75,H*.28,520);
   ng.addColorStop(0,"rgba(90,200,250,.10)");
   ng.addColorStop(.5,"rgba(120,80,200,.07)");
   ng.addColorStop(1,"rgba(0,0,0,0)");
   ctx.fillStyle=ng; ctx.fillRect(0,0,W,H);
 
-  // звёзды
   for(const s of stars){
     s.x-=dt*s.z*9;
     if(s.x<0){s.x=W+rnd(0,40); s.y=rnd(0,H);}
@@ -112,7 +104,6 @@ function drawSpace(t,dt){
   }
   ctx.globalAlpha=1;
 
-  // пульсар
   pulseTimer-=dt;
   if(pulseTimer<=0 && !pulse){
     pulse={x:rnd(80,W-80),y:rnd(60,H-160),t:0};
@@ -133,58 +124,51 @@ function drawSpace(t,dt){
       ctx.globalAlpha=1;
     }
   }
-  // виньетка
   const vg=ctx.createRadialGradient(W/2,H/2,H*.35,W/2,H/2,H*.85);
   vg.addColorStop(0,"rgba(0,0,0,0)"); vg.addColorStop(1,"rgba(0,0,0,.6)");
   ctx.fillStyle=vg; ctx.fillRect(0,0,W,H);
 }
 
-/* ------------------------------ ИГРОВОЕ СОСТОЯНИЕ ------------------------------ */
+/* ------------------------------ СОСТОЯНИЕ ------------------------------ */
 const GameState={
-  scene:"title",      // title | story | task | result | gameover | victory | credits
-  chapter:0,          // 0 Орбита, 1 Пояс, 2 Внешний сектор
-  oxygen:3,           // жизни (сегменты)
-  data:0,             // очки данных
+  scene:"title",
+  chapter:0,
+  oxygen:3,
+  data:0,
   taskIndex:0,
   currentTask:null,
-  selectedAnswer:null,
   resultText:"",
   resultOk:false,
   resultTimer:0,
   pendingNext:null,
-  mapNodes:[],        // пройденные узлы
+  mapNodes:[],
   flags:{},
   time:0,
   typing:{text:"",shown:0,active:false,speaker:null,onDone:null},
   dialogQueue:[],
   failReason:"",
   drag:null,
-  hoverCard:null,
   hoverAny:null,
   mouse:{x:W/2,y:H/2},
   afterResult:null,
-  requestBuilt:null   // для drag&drop задач
+  requestBuilt:null
 };
 
-/* ------------------------------ ПОРТРЕТЫ (программные) ------------------------------ */
+/* ------------------------------ ПОРТРЕТЫ ------------------------------ */
 function drawPortrait(who,cx,cy,r,t){
   ctx.save();
-  // рамка-панель
   ctx.beginPath(); ctx.arc(cx,cy,r,0,6.283);
   ctx.fillStyle="#0a1230"; ctx.fill();
   ctx.clip();
   switch(who){
     case "pixel":{
-      // дроид-навигатор
       const g=ctx.createRadialGradient(cx-r*.3,cy-r*.3,4,cx,cy,r);
       g.addColorStop(0,"#2a3a6a"); g.addColorStop(1,"#0d1430");
       ctx.fillStyle=g; ctx.fillRect(cx-r,cy-r,2*r,2*r);
-      // корпус
       ctx.fillStyle="#8fa2c8";
       ctx.beginPath(); ctx.arc(cx,cy+4,r*.62,0,6.283); ctx.fill();
       ctx.fillStyle="#5b6c96";
       ctx.beginPath(); ctx.arc(cx,cy+4,r*.62,-0.2,Math.PI+0.2); ctx.fill();
-      // глаз
       const blink=(Math.sin(t*1.3)>.97)?0.15:1;
       ctx.fillStyle="#0b1026";
       ctx.beginPath(); ctx.ellipse(cx,cy,r*.34,r*.34*blink,0,0,6.283); ctx.fill();
@@ -192,7 +176,6 @@ function drawPortrait(who,cx,cy,r,t){
       ctx.beginPath(); ctx.ellipse(cx,cy,r*.24,r*.24*blink,0,0,6.283); ctx.fill();
       ctx.fillStyle="#eafcff";
       ctx.beginPath(); ctx.ellipse(cx-r*.07,cy-r*.07,r*.09,r*.09*blink,0,0,6.283); ctx.fill();
-      // антенна
       ctx.strokeStyle="#8fa2c8"; ctx.lineWidth=3;
       ctx.beginPath(); ctx.moveTo(cx,cy-r*.58); ctx.lineTo(cx+6,cy-r*.95); ctx.stroke();
       ctx.fillStyle=PAL.amber;
@@ -200,23 +183,19 @@ function drawPortrait(who,cx,cy,r,t){
       break;
     }
     case "gera":{
-      // голограмма
       const g=ctx.createLinearGradient(cx-r,cy-r,cx+r,cy+r);
       g.addColorStop(0,"#0a2a44"); g.addColorStop(1,"#051420");
       ctx.fillStyle=g; ctx.fillRect(cx-r,cy-r,2*r,2*r);
       ctx.globalAlpha=.85;
       ctx.fillStyle="#5ac8fa";
-      // голова/плечи
       ctx.beginPath(); ctx.arc(cx,cy-r*.18,r*.26,0,6.283); ctx.fill();
       ctx.beginPath();
       ctx.moveTo(cx-r*.55,cy+r*.7);
       ctx.quadraticCurveTo(cx-r*.5,cy+r*.05,cx,cy+r*.05);
       ctx.quadraticCurveTo(cx+r*.5,cy+r*.05,cx+r*.55,cy+r*.7);
       ctx.closePath(); ctx.fill();
-      // сканлайны
       ctx.globalAlpha=.25; ctx.fillStyle="#04121e";
       for(let y=cy-r;y<cy+r;y+=4) ctx.fillRect(cx-r,y,2*r,2);
-      // глаза
       ctx.globalAlpha=.9; ctx.fillStyle="#eafcff";
       ctx.fillRect(cx-12,cy-r*.22,7,4); ctx.fillRect(cx+6,cy-r*.22,7,4);
       ctx.globalAlpha=1;
@@ -226,24 +205,19 @@ function drawPortrait(who,cx,cy,r,t){
       const g=ctx.createLinearGradient(cx,cy-r,cx,cy+r);
       g.addColorStop(0,"#3a2a1a"); g.addColorStop(1,"#1a120a");
       ctx.fillStyle=g; ctx.fillRect(cx-r,cy-r,2*r,2*r);
-      // комбинезон
       ctx.fillStyle="#c98a3a";
       ctx.beginPath();
       ctx.moveTo(cx-r*.6,cy+r);
       ctx.quadraticCurveTo(cx-r*.55,cy+r*.1,cx,cy+r*.08);
       ctx.quadraticCurveTo(cx+r*.55,cy+r*.1,cx+r*.6,cy+r);
       ctx.closePath(); ctx.fill();
-      // голова
       ctx.fillStyle="#e0b98a";
       ctx.beginPath(); ctx.arc(cx,cy-r*.18,r*.26,0,6.283); ctx.fill();
-      // очки на лбу
       ctx.strokeStyle="#2a2a2a"; ctx.lineWidth=3;
       ctx.beginPath(); ctx.arc(cx-r*.12,cy-r*.36,r*.09,0,6.283); ctx.stroke();
       ctx.beginPath(); ctx.arc(cx+r*.12,cy-r*.36,r*.09,0,6.283); ctx.stroke();
-      // глаза усталые
       ctx.fillStyle="#2a1a10";
       ctx.fillRect(cx-r*.12,cy-r*.18,7,3); ctx.fillRect(cx+r*.05,cy-r*.18,7,3);
-      // ключ
       ctx.strokeStyle="#9aa4b8"; ctx.lineWidth=4;
       ctx.beginPath(); ctx.moveTo(cx+r*.45,cy+r*.15); ctx.lineTo(cx+r*.45,cy+r*.75); ctx.stroke();
       ctx.beginPath(); ctx.arc(cx+r*.45,cy+r*.15,8,0,6.283); ctx.stroke();
@@ -251,11 +225,9 @@ function drawPortrait(who,cx,cy,r,t){
     }
     case "shadow":{
       ctx.fillStyle="#05060c"; ctx.fillRect(cx-r,cy-r,2*r,2*r);
-      // красная подсветка
       const g=ctx.createRadialGradient(cx,cy,r*.2,cx,cy,r*1.1);
       g.addColorStop(0,"rgba(230,57,70,.5)"); g.addColorStop(1,"rgba(0,0,0,0)");
       ctx.fillStyle=g; ctx.fillRect(cx-r,cy-r,2*r,2*r);
-      // силуэт в плаще
       ctx.fillStyle="#10121c";
       ctx.beginPath();
       ctx.moveTo(cx-r*.6,cy+r);
@@ -263,7 +235,6 @@ function drawPortrait(who,cx,cy,r,t){
       ctx.quadraticCurveTo(cx+r*.5,cy+r*.05,cx+r*.6,cy+r);
       ctx.closePath(); ctx.fill();
       ctx.beginPath(); ctx.arc(cx,cy-r*.2,r*.24,0,6.283); ctx.fill();
-      // глаза-щели
       ctx.fillStyle=PAL.red;
       ctx.fillRect(cx-r*.11,cy-r*.22,8,3); ctx.fillRect(cx+r*.03,cy-r*.22,8,3);
       break;
@@ -273,29 +244,24 @@ function drawPortrait(who,cx,cy,r,t){
       const g=ctx.createLinearGradient(cx,cy-r,cx,cy+r);
       g.addColorStop(0,"#1b2a5a"); g.addColorStop(1,"#0a1230");
       ctx.fillStyle=g; ctx.fillRect(cx-r,cy-r,2*r,2*r);
-      // скафандр
       ctx.fillStyle="#c8d2ea";
       ctx.beginPath();
       ctx.moveTo(cx-r*.62,cy+r);
       ctx.quadraticCurveTo(cx-r*.55,cy+r*.12,cx,cy+r*.08);
       ctx.quadraticCurveTo(cx+r*.55,cy+r*.12,cx+r*.62,cy+r);
       ctx.closePath(); ctx.fill();
-      // шлем (поднят)
       ctx.fillStyle="#9aa8cc";
       ctx.beginPath(); ctx.arc(cx,cy-r*.2,r*.3,0,6.283); ctx.fill();
       ctx.fillStyle="#e0b98a";
       ctx.beginPath(); ctx.arc(cx,cy-r*.2,r*.22,0,6.283); ctx.fill();
-      // глаза решительные
       ctx.fillStyle="#20263a";
       ctx.fillRect(cx-r*.1,cy-r*.22,8,3); ctx.fillRect(cx+r*.03,cy-r*.22,8,3);
-      // янтарный блик
       ctx.strokeStyle=PAL.amber; ctx.lineWidth=3;
       ctx.beginPath(); ctx.arc(cx,cy-r*.2,r*.3,Math.PI*1.1,Math.PI*1.45); ctx.stroke();
       break;
     }
   }
   ctx.restore();
-  // рамка
   ctx.beginPath(); ctx.arc(cx,cy,r,0,6.283);
   ctx.strokeStyle="rgba(255,179,71,.85)"; ctx.lineWidth=3; ctx.stroke();
   ctx.beginPath(); ctx.arc(cx,cy,r+6,0,6.283);
@@ -304,13 +270,11 @@ function drawPortrait(who,cx,cy,r,t){
 
 /* ------------------------------ HUD ------------------------------ */
 function drawHUD(t){
-  // верхняя панель
   ctx.fillStyle="rgba(8,14,36,.75)";
   ctx.fillRect(0,0,W,58);
   ctx.strokeStyle="rgba(90,200,250,.35)"; ctx.lineWidth=1;
   ctx.beginPath(); ctx.moveTo(0,58); ctx.lineTo(W,58); ctx.stroke();
 
-  // кислород — сегменты
   ctx.font="12px "+FONT_MONO; ctx.fillStyle=PAL.dim; ctx.textAlign="left";
   ctx.fillText("КИСЛОРОД", 24, 24);
   for(let i=0;i<3;i++){
@@ -327,19 +291,16 @@ function drawHUD(t){
     }
   }
 
-  // данные
   ctx.fillStyle=PAL.dim; ctx.fillText("ДАННЫЕ", 190, 24);
   ctx.font="bold 20px "+FONT_MONO; ctx.fillStyle=PAL.amber;
   ctx.fillText(String(GameState.data).padStart(3,"0"), 190, 46);
 
-  // глава
   const chNames=["ГЛАВА I · ОРБИТА","ГЛАВА II · ПОЯС АСТЕРОИДОВ","ГЛАВА III · ВНЕШНИЙ СЕКТОР"];
   ctx.font="bold 14px "+FONT_MONO; ctx.fillStyle=PAL.cyan; ctx.textAlign="center";
   ctx.fillText(chNames[GameState.chapter]||"", W/2, 26);
   ctx.font="11px "+FONT_MONO; ctx.fillStyle=PAL.dim;
   ctx.fillText("ЗАПРОС "+(GameState.taskIndex+1)+" / "+TaskEngine.tasks.length, W/2, 44);
 
-  // мини-карта маршрута справа
   const mx=W-230, my=14;
   ctx.strokeStyle="rgba(90,200,250,.4)"; ctx.lineWidth=1;
   ctx.strokeRect(mx,my,206,32);
@@ -364,19 +325,16 @@ function drawHUD(t){
 /* ------------------------------ ЗАСТАВКА ------------------------------ */
 function drawTitle(t){
   drawSpace(t,0.016);
-  // ретро-панель
   const pw=760, ph=420, px=(W-pw)/2, py=(H-ph)/2-20;
   rr(px,py,pw,ph,18);
   ctx.fillStyle="rgba(12,20,48,.9)"; ctx.fill();
   ctx.strokeStyle="rgba(255,179,71,.6)"; ctx.lineWidth=2; ctx.stroke();
-  // лампочки
   for(let i=0;i<3;i++){
     ctx.beginPath(); ctx.arc(px+34+i*26,py+30,6,0,6.283);
     ctx.fillStyle=[PAL.amber,PAL.cyan,PAL.red][i];
     ctx.globalAlpha=.6+.4*Math.sin(t*3+i);
     ctx.fill(); ctx.globalAlpha=1;
   }
-  // заголовок
   ctx.textAlign="center";
   ctx.font="bold 64px "+FONT_MONO;
   ctx.fillStyle=PAL.amber;
@@ -388,7 +346,6 @@ function drawTitle(t){
   ctx.font="14px "+FONT_MONO; ctx.fillStyle=PAL.dim;
   ctx.fillText("корабль «Меридиан» · штурман-дроид ПИКСЕЛЬ · сектор 7G", W/2, py+200);
 
-  // кнопка ЗАПУСК
   const bw=260,bh=64,bx=(W-bw)/2,by=py+270;
   const hov=inRect(GameState.mouse,{x:bx,y:by,w:bw,h:bh});
   rr(bx,by,bw,bh,12);
@@ -408,7 +365,6 @@ function drawDialog(){
   ctx.fillRect(0,y0,W,h);
   ctx.strokeStyle="rgba(90,200,250,.45)"; ctx.lineWidth=1.5;
   ctx.beginPath(); ctx.moveTo(0,y0); ctx.lineTo(W,y0); ctx.stroke();
-  // сканлайны панели
   ctx.globalAlpha=.06; ctx.fillStyle="#5ac8fa";
   for(let y=y0;y<H;y+=3) ctx.fillRect(0,y,W,1);
   ctx.globalAlpha=1;
@@ -422,14 +378,12 @@ function drawDialog(){
   ctx.strokeStyle="rgba(90,200,250,.4)";
   ctx.beginPath(); ctx.moveTo(200,y0+40); ctx.lineTo(W-40,y0+40); ctx.stroke();
 
-  // текст с эффектом печати
   const txt=GameState.typing.text.slice(0,Math.floor(GameState.typing.shown));
   const lines=wrapText(txt, W-280, "16px "+FONT_MONO);
   ctx.font="16px "+FONT_MONO; ctx.fillStyle=PAL.amber;
   let ly=y0+72;
   for(const ln of lines){ ctx.fillText(ln,200,ly); ly+=26; }
 
-  // индикатор «далее»
   if(GameState.typing.shown>=GameState.typing.text.length && GameState.typing.text.length>0){
     ctx.font="12px "+FONT_MONO; ctx.fillStyle=PAL.dim; ctx.textAlign="right";
     ctx.fillText("[ клик — далее ]", W-40, H-20);
@@ -451,22 +405,20 @@ function drawCard(card, hover, dragging){
   if(hover||dragging){ ctx.shadowColor=PAL.cyan; ctx.shadowBlur=14; }
   ctx.stroke();
   ctx.shadowBlur=0;
-  // лампочка
   ctx.beginPath(); ctx.arc(x+14,y+14,4,0,6.283);
   ctx.fillStyle= color||PAL.amber;
   ctx.globalAlpha=.7+.3*Math.sin(GameState.time*4+x);
   ctx.fill(); ctx.globalAlpha=1;
-  // текст
-  ctx.font="bold 15px "+FONT_MONO; ctx.fillStyle=PAL.white;
+  ctx.font="bold 13px "+FONT_MONO; ctx.fillStyle=PAL.white;
   ctx.textAlign="center"; ctx.textBaseline="middle";
-  const lines=wrapText(text,w-24,"bold 15px "+FONT_MONO);
-  let ty=y+h/2-(lines.length-1)*9;
-  for(const ln of lines){ ctx.fillText(ln,x+w/2,ty); ty+=18; }
+  const lines=wrapText(text,w-20,"bold 13px "+FONT_MONO);
+  let ty=y+h/2-(lines.length-1)*8;
+  for(const ln of lines){ ctx.fillText(ln,x+w/2,ty); ty+=16; }
   ctx.textBaseline="alphabetic"; ctx.textAlign="left";
   ctx.restore();
 }
 
-/* ------------------------------ СЛОТЫ ЗАПРОСА ------------------------------ */
+/* ------------------------------ СЛОТЫ ------------------------------ */
 function drawSlot(slot, filled, flash){
   const {x,y,w,h,label}=slot;
   ctx.save();
@@ -481,7 +433,7 @@ function drawSlot(slot, filled, flash){
   ctx.font="10px "+FONT_MONO; ctx.fillStyle=PAL.dim; ctx.textAlign="left";
   ctx.fillText(label, x+6, y-6);
   if(!filled){
-    ctx.font="12px "+FONT_MONO; ctx.fillStyle="rgba(127,139,181,.7)";
+    ctx.font="11px "+FONT_MONO; ctx.fillStyle="rgba(127,139,181,.7)";
     ctx.textAlign="center"; ctx.textBaseline="middle";
     ctx.fillText("→ сюда", x+w/2, y+h/2);
     ctx.textBaseline="alphabetic"; ctx.textAlign="left";
@@ -495,18 +447,17 @@ function drawTaskScreen(t){
   const task=GameState.currentTask;
   if(!task) return;
 
-  // верхняя панель задачи
   ctx.fillStyle="rgba(8,14,36,.8)";
   ctx.fillRect(0,58,W,70);
   ctx.strokeStyle="rgba(90,200,250,.3)";
   ctx.beginPath(); ctx.moveTo(0,128); ctx.lineTo(W,128); ctx.stroke();
 
-  ctx.font="bold 16px "+FONT_MONO; ctx.fillStyle=PAL.cyan;
-  ctx.fillText(task.title, 28, 86);
-  ctx.font="13px "+FONT_MONO; ctx.fillStyle=PAL.dim;
-  const descLines=wrapText(task.desc, W-60, "13px "+FONT_MONO);
-  let dy=106;
-  for(const ln of descLines.slice(0,2)){ ctx.fillText(ln,28,dy); dy+=17; }
+  ctx.font="bold 15px "+FONT_MONO; ctx.fillStyle=PAL.cyan;
+  ctx.fillText(task.title, 28, 84);
+  ctx.font="12px "+FONT_MONO; ctx.fillStyle=PAL.dim;
+  const descLines=wrapText(task.desc, W-60, "12px "+FONT_MONO);
+  let dy=104;
+  for(const ln of descLines.slice(0,2)){ ctx.fillText(ln,28,dy); dy+=16; }
 
   if(task.type==="choice"){
     drawChoiceTask(task,t);
@@ -517,23 +468,21 @@ function drawTaskScreen(t){
 }
 
 function drawChoiceTask(task,t){
-  // вопрос-панель
-  const qy=150;
-  rr(60,qy,W-120,70,12);
+  const qy=140;
+  rr(60,qy,W-120,64,12);
   ctx.fillStyle="rgba(16,24,54,.85)"; ctx.fill();
   ctx.strokeStyle="rgba(255,179,71,.45)"; ctx.lineWidth=1.5; ctx.stroke();
-  ctx.font="bold 17px "+FONT_MONO; ctx.fillStyle=PAL.white;
+  ctx.font="bold 15px "+FONT_MONO; ctx.fillStyle=PAL.white;
   ctx.textAlign="center"; ctx.textBaseline="middle";
-  const ql=wrapText(task.question, W-140, "bold 17px "+FONT_MONO);
-  let qyy=qy+35-(ql.length-1)*11;
-  for(const ln of ql){ ctx.fillText(ln,W/2,qyy); qyy+=22; }
+  const ql=wrapText(task.question, W-140, "bold 15px "+FONT_MONO);
+  let qyy=qy+32-(ql.length-1)*10;
+  for(const ln of ql){ ctx.fillText(ln,W/2,qyy); qyy+=20; }
   ctx.textBaseline="alphabetic"; ctx.textAlign="left";
 
-  // варианты
   const n=task.options.length;
   const cols=2, rows=Math.ceil(n/cols);
-  const cw=520, ch=64, gapX=30, gapY=18;
-  const totalW=cols*cw+gapX, startX=(W-totalW)/2, startY=250;
+  const cw=500, ch=58, gapX=30, gapY=16;
+  const totalW=cols*cw+gapX, startX=(W-totalW)/2, startY=230;
   task._cards=[];
   for(let i=0;i<n;i++){
     const cx=startX+(i%cols)*(cw+gapX);
@@ -543,67 +492,65 @@ function drawChoiceTask(task,t){
     const hov=inRect(GameState.mouse,card);
     drawCard(card,hov,false);
   }
-  // подсказка
   ctx.font="12px "+FONT_MONO; ctx.fillStyle=PAL.dim; ctx.textAlign="center";
-  ctx.fillText("выберите один вариант кликом", W/2, H-200);
+  ctx.fillText("выберите один вариант кликом", W/2, H-190);
   ctx.textAlign="left";
 }
 
 function drawDragTask(task,t){
-  // зоны-слоты
   const slots=task.slots;
-  const sy=200;
-  const totalSlotW=slots.reduce((s,x)=>s+x.w,0)+ (slots.length-1)*20;
-  let sx=(W-totalSlotW)/2;
+  const sy=175;
+  const slotW=Math.min(160, (W-120-(slots.length-1)*16)/slots.length);
+  let sx=(W-(slots.length*slotW+(slots.length-1)*16))/2;
   task._slots=[];
   for(const s of slots){
-    const slot={x:sx,y:sy,w:s.w,h:64,label:s.label,accept:s.accept,id:s.id};
+    const slot={x:sx,y:sy,w:s.w<=220? slotW : Math.min(s.w,220),h:56,label:s.label,accept:s.accept,id:s.id};
     task._slots.push(slot);
     const filled=GameState.requestBuilt && GameState.requestBuilt[s.id];
     drawSlot(slot,!!filled, slot._flash>0);
     if(slot._flash>0) slot._flash-=0.03;
     if(filled){
-      // рисуем вставленную карточку
-      const c={x:sx+6,y:sy+6,w:s.w-12,h:52,text:filled,color:PAL.cyan};
+      const c={x:sx+5,y:sy+5,w:slot.w-10,h:46,text:filled,color:PAL.cyan};
       drawCard(c,false,false);
     }
-    sx+=s.w+20;
+    sx+=slot.w+16;
   }
 
-  // пул карточек (неперетащенные)
-  const poolY=330;
+  const poolY=285;
   const pool=task.pool.filter(p=>!(GameState.requestBuilt && GameState.requestBuilt[p.slotId]===p.text));
-  const cw=200,ch=56,gap=16;
-  const totalW=pool.length*cw+(pool.length-1)*gap;
-  let px=(W-totalW)/2;
+  const cw=180,ch=50,gap=12;
+  const perRow=Math.max(1,Math.floor((W-80+gap)/(cw+gap)));
   task._poolCards=[];
-  for(const p of pool){
-    const card={x:px,y:poolY,w:cw,h:ch,text:p.text,color:PAL.amber,slotId:p.slotId};
+  pool.forEach((p,idx)=>{
+    const row=Math.floor(idx/perRow);
+    const col=idx%perRow;
+    const totalRow=Math.min(pool.length-row*perRow, perRow);
+    const rowW=totalRow*cw+(totalRow-1)*gap;
+    const px=(W-rowW)/2 + col*(cw+gap);
+    const py=poolY+row*(ch+12);
+    const card={x:px,y:py,w:cw,h:ch,text:p.text,color:PAL.amber,slotId:p.slotId};
     task._poolCards.push(card);
     const hov=inRect(GameState.mouse,card);
     drawCard(card,hov,false);
-    px+=cw+gap;
-  }
+  });
 
-  // кнопка проверки
   const allFilled=task.slots.every(s=>GameState.requestBuilt && GameState.requestBuilt[s.id]);
-  const bw=240,bh=54,bx=(W-bw)/2,by=H-210;
+  const bw=240,bh=52,bx=(W-bw)/2,by=H-150;
   const hov=allFilled && inRect(GameState.mouse,{x:bx,y:by,w:bw,h:bh});
   rr(bx,by,bw,bh,12);
   ctx.fillStyle=allFilled? (hov?"rgba(92,224,138,.28)":"rgba(92,224,138,.14)") : "rgba(127,139,181,.08)";
   ctx.fill();
   ctx.strokeStyle=allFilled? PAL.green : "rgba(127,139,181,.4)";
   ctx.lineWidth=2; ctx.stroke();
-  ctx.font="bold 18px "+FONT_MONO;
+  ctx.font="bold 17px "+FONT_MONO;
   ctx.fillStyle=allFilled? PAL.green : "rgba(127,139,181,.6)";
   ctx.textAlign="center"; ctx.textBaseline="middle";
   ctx.fillText("ОТПРАВИТЬ ЗАПРОС", bx+bw/2, by+bh/2);
   ctx.textBaseline="alphabetic"; ctx.textAlign="left";
   task._sendBtn={x:bx,y:by,w:bw,h:bh};
 
-  // подсказка
   ctx.font="12px "+FONT_MONO; ctx.fillStyle=PAL.dim; ctx.textAlign="center";
-  ctx.fillText("перетащите карточки в слоты", W/2, 300);
+  ctx.fillText("перетащите карточки в слоты", W/2, sy+slotW*0.5+66);
   ctx.textAlign="left";
 }
 
@@ -611,39 +558,38 @@ function drawDragTask(task,t){
 function drawResult(t){
   drawSpace(t,0.016);
   const ok=GameState.resultOk;
-  const pw=700,ph=300,px=(W-pw)/2,py=(H-ph)/2-30;
+  const pw=700,ph=290,px=(W-pw)/2,py=(H-ph)/2-30;
   rr(px,py,pw,ph,16);
   ctx.fillStyle="rgba(12,20,48,.94)"; ctx.fill();
   ctx.strokeStyle= ok? PAL.green : PAL.red; ctx.lineWidth=3; ctx.stroke();
 
   ctx.textAlign="center";
-  ctx.font="bold 40px "+FONT_MONO;
+  ctx.font="bold 36px "+FONT_MONO;
   ctx.fillStyle= ok? PAL.green : PAL.red;
   ctx.shadowColor= ok? "rgba(92,224,138,.6)":"rgba(230,57,70,.6)";
   ctx.shadowBlur=22;
-  ctx.fillText(ok? "ЗАПРОС ПРИНЯТ":"ЗАПРОС ОТКЛОНЁН", W/2, py+80);
+  ctx.fillText(ok? "ЗАПРОС ПРИНЯТ":"ЗАПРОС ОТКЛОНЁН", W/2, py+74);
   ctx.shadowBlur=0;
 
-  ctx.font="16px "+FONT_MONO; ctx.fillStyle=PAL.white;
-  const rl=wrapText(GameState.resultText, pw-80, "16px "+FONT_MONO);
-  let ry=py+130;
-  for(const ln of rl){ ctx.fillText(ln,W/2,ry); ry+=24; }
+  ctx.font="15px "+FONT_MONO; ctx.fillStyle=PAL.white;
+  const rl=wrapText(GameState.resultText, pw-80, "15px "+FONT_MONO);
+  let ry=py+120;
+  for(const ln of rl){ ctx.fillText(ln,W/2,ry); ry+=22; }
 
   if(ok){
-    ctx.font="15px "+FONT_MONO; ctx.fillStyle=PAL.amber;
-    ctx.fillText("+ ДАННЫЕ  ·  + ФРАГМЕНТ КАРТЫ", W/2, py+ph-50);
+    ctx.font="14px "+FONT_MONO; ctx.fillStyle=PAL.amber;
+    ctx.fillText("+ ДАННЫЕ  ·  + ФРАГМЕНТ КАРТЫ", W/2, py+ph-44);
   }else{
-    ctx.font="15px "+FONT_MONO; ctx.fillStyle=PAL.red;
-    ctx.fillText("- КИСЛОРОД  ·  ОСТАЛОСЬ: "+GameState.oxygen, W/2, py+ph-50);
+    ctx.font="14px "+FONT_MONO; ctx.fillStyle=PAL.red;
+    ctx.fillText("- КИСЛОРОД  ·  ОСТАЛОСЬ: "+GameState.oxygen, W/2, py+ph-44);
   }
 
-  // кнопка далее
-  const bw=220,bh=50,bx=(W-bw)/2,by=py+ph+30;
+  const bw=220,bh=48,bx=(W-bw)/2,by=py+ph+26;
   const hov=inRect(GameState.mouse,{x:bx,y:by,w:bw,h:bh});
   rr(bx,by,bw,bh,12);
   ctx.fillStyle=hov?"rgba(255,179,71,.28)":"rgba(255,179,71,.14)"; ctx.fill();
   ctx.strokeStyle=PAL.amber; ctx.lineWidth=2; ctx.stroke();
-  ctx.font="bold 20px "+FONT_MONO; ctx.fillStyle=PAL.amber;
+  ctx.font="bold 18px "+FONT_MONO; ctx.fillStyle=PAL.amber;
   ctx.textAlign="center"; ctx.textBaseline="middle";
   ctx.fillText("ДАЛЕЕ", bx+bw/2, by+bh/2);
   ctx.textBaseline="alphabetic"; ctx.textAlign="left";
@@ -655,21 +601,21 @@ function drawGameOver(t){
   drawSpace(t,0.016);
   ctx.fillStyle="rgba(30,6,10,.55)"; ctx.fillRect(0,0,W,H);
   ctx.textAlign="center";
-  ctx.font="bold 56px "+FONT_MONO; ctx.fillStyle=PAL.red;
+  ctx.font="bold 52px "+FONT_MONO; ctx.fillStyle=PAL.red;
   ctx.shadowColor="rgba(230,57,70,.8)"; ctx.shadowBlur=30;
   ctx.fillText("SIGNAL LOST", W/2, H/2-60);
   ctx.shadowBlur=0;
-  ctx.font="22px "+FONT_MONO; ctx.fillStyle=PAL.white;
-  ctx.fillText("связь с кораблём прервана", W/2, H/2-10);
-  ctx.font="15px "+FONT_MONO; ctx.fillStyle=PAL.dim;
-  ctx.fillText(GameState.failReason||"аварийный маяк потерян", W/2, H/2+30);
+  ctx.font="20px "+FONT_MONO; ctx.fillStyle=PAL.white;
+  ctx.fillText("связь с кораблём прервана", W/2, H/2-14);
+  ctx.font="14px "+FONT_MONO; ctx.fillStyle=PAL.dim;
+  ctx.fillText(GameState.failReason||"аварийный маяк потерян", W/2, H/2+26);
 
-  const bw=280,bh=56,bx=(W-bw)/2,by=H/2+80;
+  const bw=280,bh=54,bx=(W-bw)/2,by=H/2+76;
   const hov=inRect(GameState.mouse,{x:bx,y:by,w:bw,h:bh});
   rr(bx,by,bw,bh,12);
   ctx.fillStyle=hov?"rgba(255,179,71,.28)":"rgba(255,179,71,.14)"; ctx.fill();
   ctx.strokeStyle=PAL.amber; ctx.lineWidth=2; ctx.stroke();
-  ctx.font="bold 20px "+FONT_MONO; ctx.fillStyle=PAL.amber;
+  ctx.font="bold 18px "+FONT_MONO; ctx.fillStyle=PAL.amber;
   ctx.textBaseline="middle";
   ctx.fillText("ПЕРЕЗАПУСК", bx+bw/2, by+bh/2);
   ctx.textBaseline="alphabetic";
@@ -677,21 +623,19 @@ function drawGameOver(t){
   ctx.textAlign="left";
 }
 
-/* ------------------------------ ПОБЕДА + ТИТРЫ ------------------------------ */
+/* ------------------------------ ПОБЕДА ------------------------------ */
 function drawVictory(t){
   drawSpace(t,0.016);
-  // маршрут
   ctx.textAlign="center";
-  ctx.font="bold 46px "+FONT_MONO; ctx.fillStyle=PAL.amber;
+  ctx.font="bold 42px "+FONT_MONO; ctx.fillStyle=PAL.amber;
   ctx.shadowColor="rgba(255,179,71,.7)"; ctx.shadowBlur=26;
-  ctx.fillText("ГИПЕРМАРШРУТ ПОСТРОЕН", W/2, 90);
+  ctx.fillText("ГИПЕРМАРШРУТ ПОСТРОЕН", W/2, 86);
   ctx.shadowBlur=0;
-  ctx.font="16px "+FONT_MONO; ctx.fillStyle=PAL.cyan;
-  ctx.fillText("флот спасён · «Меридиан» выходит из тени", W/2, 130);
+  ctx.font="15px "+FONT_MONO; ctx.fillStyle=PAL.cyan;
+  ctx.fillText("флот спасён · «Меридиан» выходит из тени", W/2, 124);
 
-  // узлы маршрута
   const nodes=GameState.mapNodes;
-  const cx=W/2, cy=H/2-20, R=210;
+  const cx=W/2, cy=H/2-20, R=200;
   ctx.strokeStyle="rgba(90,200,250,.35)"; ctx.lineWidth=2;
   ctx.beginPath(); ctx.arc(cx,cy,R,0,6.283); ctx.stroke();
   for(let i=0;i<nodes.length;i++){
@@ -700,25 +644,23 @@ function drawVictory(t){
     const prog=clamp((t-1-i*0.18)*1.5,0,1);
     if(prog<=0) continue;
     ctx.globalAlpha=prog;
-    ctx.beginPath(); ctx.arc(nx,ny,16,0,6.283);
+    ctx.beginPath(); ctx.arc(nx,ny,15,0,6.283);
     ctx.fillStyle="rgba(255,179,71,.25)"; ctx.fill();
     ctx.strokeStyle=PAL.amber; ctx.lineWidth=2; ctx.stroke();
-    ctx.fillStyle=PAL.amber; ctx.font="bold 13px "+FONT_MONO;
+    ctx.fillStyle=PAL.amber; ctx.font="bold 12px "+FONT_MONO;
     ctx.textBaseline="middle"; ctx.fillText(nodes[i], nx, ny);
     ctx.textBaseline="alphabetic";
     ctx.globalAlpha=1;
   }
-  // центр — флот
-  ctx.beginPath(); ctx.arc(cx,cy,26,0,6.283);
-  const g=ctx.createRadialGradient(cx,cy,4,cx,cy,26);
+  ctx.beginPath(); ctx.arc(cx,cy,24,0,6.283);
+  const g=ctx.createRadialGradient(cx,cy,4,cx,cy,24);
   g.addColorStop(0,"#eafcff"); g.addColorStop(1,"rgba(90,200,250,.3)");
   ctx.fillStyle=g; ctx.fill();
   ctx.strokeStyle=PAL.cyan; ctx.lineWidth=2; ctx.stroke();
   ctx.fillStyle=PAL.cyan; ctx.font="bold 12px "+FONT_MONO; ctx.textAlign="center";
-  ctx.fillText("ФЛОТ", cx, cy+44);
+  ctx.fillText("ФЛОТ", cx, cy+40);
 
-  // кнопка титров
-  const bw=240,bh=52,bx=(W-bw)/2,by=H-130;
+  const bw=240,bh=50,bx=(W-bw)/2,by=H-120;
   const hov=inRect(GameState.mouse,{x:bx,y:by,w:bw,h:bh});
   rr(bx,by,bw,bh,12);
   ctx.fillStyle=hov?"rgba(255,179,71,.28)":"rgba(255,179,71,.14)"; ctx.fill();
@@ -734,30 +676,29 @@ function drawCredits(t){
   ctx.fillStyle="rgba(6,10,28,.75)"; ctx.fillRect(0,0,W,H);
   ctx.textAlign="center";
   const lines=[
-    ["ORBITAL API",38,PAL.amber],
+    ["ORBITAL API",36,PAL.amber],
     ["",10,PAL.white],
-    ["капитан — вы",16,PAL.white],
-    ["штурман ПИКСЕЛЬ — дроид-навигатор",16,PAL.cyan],
-    ["станционный ИИ ГЕРА",16,PAL.cyan],
-    ["бортинженер ТОМАС",16,PAL.cyan],
-    ["саботажник ТЕНЬ",16,PAL.red],
+    ["капитан — вы",15,PAL.white],
+    ["штурман ПИКСЕЛЬ — дроид-навигатор",15,PAL.cyan],
+    ["станционный ИИ ГЕРА",15,PAL.cyan],
+    ["бортинженер ТОМАС",15,PAL.cyan],
+    ["саботажник ТЕНЬ",15,PAL.red],
     ["",12,PAL.white],
-    ["REST API: GET · POST · PUT · PATCH · DELETE",15,PAL.amber],
-    ["заголовки · статус-коды · JSON · пути · ошибки",14,PAL.dim],
+    ["REST API: GET · POST · PUT · PATCH · DELETE",14,PAL.amber],
+    ["заголовки · статус-коды · JSON · пути · ошибки",13,PAL.dim],
     ["",16,PAL.white],
-    ["ДАННЫЕ: "+GameState.data+"  ·  ЗАДАЧ: "+TaskEngine.tasks.length,18,PAL.green],
+    ["ДАННЫЕ: "+GameState.data+"  ·  ЗАДАЧ: "+TaskEngine.tasks.length,17,PAL.green],
     ["",18,PAL.white],
     ["спасибо за игру",14,PAL.dim]
   ];
-  let y=90;
+  let y=84;
   for(const [txt,sz,col] of lines){
     ctx.font="bold "+sz+"px "+FONT_MONO;
     ctx.fillStyle=col;
     ctx.fillText(txt,W/2,y);
-    y+=sz+10;
+    y+=sz+8;
   }
-  // кнопка заново
-  const bw=220,bh=50,bx=(W-bw)/2,by=H-100;
+  const bw=220,bh=48,bx=(W-bw)/2,by=H-90;
   const hov=inRect(GameState.mouse,{x:bx,y:by,w:bw,h:bh});
   rr(bx,by,bw,bh,12);
   ctx.fillStyle=hov?"rgba(255,179,71,.28)":"rgba(255,179,71,.14)"; ctx.fill();
@@ -774,7 +715,6 @@ function drawCursor(t){
   ctx.save();
   ctx.translate(x,y);
   if(GameState.hoverAny){
-    // штурвал / перчатка
     ctx.strokeStyle=PAL.amber; ctx.lineWidth=2.5;
     ctx.beginPath(); ctx.arc(0,0,10,0,6.283); ctx.stroke();
     for(let i=0;i<6;i++){
@@ -787,7 +727,6 @@ function drawCursor(t){
     ctx.fillStyle=PAL.cyan;
     ctx.beginPath(); ctx.arc(0,0,3,0,6.283); ctx.fill();
   }else{
-    // обычный прицел
     ctx.strokeStyle="rgba(90,200,250,.8)"; ctx.lineWidth=1.5;
     ctx.beginPath(); ctx.moveTo(-8,0); ctx.lineTo(-3,0); ctx.stroke();
     ctx.beginPath(); ctx.moveTo(3,0); ctx.lineTo(8,0); ctx.stroke();
@@ -800,7 +739,6 @@ function drawCursor(t){
 /* ------------------------------ TASK ENGINE ------------------------------ */
 const TaskEngine={
   tasks:[
-    // ---- ГЛАВА I: ОРБИТА ----
     {
       chapter:0,type:"choice",title:"УЗЕЛ 01 · ОРБИТАЛЬНАЯ СТАНЦИЯ «ГЕРА»",
       desc:"Станция отвечает только на корректные REST-запросы. ПИКСЕЛЬ спрашивает, что такое API.",
@@ -864,7 +802,6 @@ const TaskEngine={
       correct:1,
       explain:"404 Not Found — сервер не нашёл ресурс по этому пути. Это не всегда «данных нет»: может быть опечатка в URL."
     },
-    // ---- ГЛАВА II: ПОЯС АСТЕРОИДОВ ----
     {
       chapter:1,type:"choice",title:"УЗЕЛ 05 · СОЗДАНИЕ РЕСУРСА",
       desc:"Нужно зарегистрировать новый маяк в поясе астероидов.",
@@ -885,7 +822,7 @@ const TaskEngine={
       chapter:1,type:"drag",title:"УЗЕЛ 07 · СТРУКТУРА ЗАПРОСА",
       desc:"Собери запрос на создание отчёта: метод, путь, заголовок Content-Type, тело.",
       slots:[
-        {id:"method",label:"МЕТОД",w:120,accept:"POST"},
+        {id:"method",label:"МЕТОД",w:130,accept:"POST"},
         {id:"path",label:"ПУТЬ",w:170,accept:"/reports"},
         {id:"header",label:"ЗАГОЛОВОК",w:260,accept:"Content-Type: application/json"},
         {id:"body",label:"ТЕЛО",w:200,accept:'{"status":"ok"}'}
@@ -950,7 +887,6 @@ const TaskEngine={
       },
       explain:"GET /users/42 — чтение конкретного ресурса. Accept просит JSON, Authorization передаёт токен."
     },
-    // ---- ГЛАВА III: ВНЕШНИЙ СЕКТОР ----
     {
       chapter:2,type:"choice",title:"УЗЕЛ 10 · СТАТУС 201",
       desc:"Станция приняла отчёт и вернула 201. Что это значит?",
@@ -1035,7 +971,7 @@ const TaskEngine={
       chapter:2,type:"drag",title:"УЗЕЛ 15 · ПУТИ И QUERY",
       desc:"Финальный запрос: прочитать заказы пользователя 42, страница 2, по 10 штук.",
       slots:[
-        {id:"method",label:"МЕТОД",w:120,accept:"GET"},
+        {id:"method",label:"МЕТОД",w:130,accept:"GET"},
         {id:"path",label:"ПУТЬ",w:300,accept:"/users/42/orders?page=2&limit=10"},
         {id:"status",label:"ОЖИДАЕМЫЙ СТАТУС",w:150,accept:"200"}
       ],
@@ -1059,7 +995,6 @@ const TaskEngine={
     }
   ],
 
-  /* --- старт задачи --- */
   startTask(idx){
     if(idx>=this.tasks.length){ this.finish(); return; }
     GameState.taskIndex=idx;
@@ -1069,14 +1004,12 @@ const TaskEngine={
     t._cards=[]; t._slots=[]; t._poolCards=[]; t._sendBtn=null;
     GameState.requestBuilt={};
     if(t.type==="drag"){
-      // сбросить пометки в пуле
       t.pool.forEach(p=>{delete p._used;});
     }
     GameState.scene="task";
     sfx.pick();
   },
 
-  /* --- проверка --- */
   submitChoice(idx){
     const t=GameState.currentTask;
     const ok = idx===t.correct;
@@ -1085,9 +1018,8 @@ const TaskEngine={
     GameState.resultTimer=0;
     if(ok){
       GameState.data+=50;
-      if(!GameState.mapNodes.includes(t.title.split("·")[0].trim())){
-        GameState.mapNodes.push(t.title.split("·")[0].trim());
-      }
+      const node=t.title.split("·")[0].trim();
+      if(!GameState.mapNodes.includes(node)) GameState.mapNodes.push(node);
       sfx.ok();
     }else{
       GameState.oxygen--;
@@ -1109,9 +1041,8 @@ const TaskEngine={
     GameState.resultTimer=0;
     if(ok){
       GameState.data+=70;
-      if(!GameState.mapNodes.includes(t.title.split("·")[0].trim())){
-        GameState.mapNodes.push(t.title.split("·")[0].trim());
-      }
+      const node=t.title.split("·")[0].trim();
+      if(!GameState.mapNodes.includes(node)) GameState.mapNodes.push(node);
       sfx.ok();
     }else{
       GameState.oxygen--;
@@ -1129,7 +1060,7 @@ const TaskEngine={
   }
 };
 
-/* ------------------------------ NARRATIVE ENGINE ------------------------------ */
+/* ------------------------------ NARRATIVE ------------------------------ */
 const NarrativeEngine={
   intro:[
     {sp:"pixel",text:"Капитан! Солнечная буря выжгла ретрансляторы. Сеть станций Галактического Союза молчит."},
@@ -1174,7 +1105,7 @@ const NarrativeEngine={
       this.nextDialog();
     }else{
       if(GameState.scene==="story"){
-        if(GameState.taskIndex===0) TaskEngine.startTask(0);
+        if(GameState.typing.onDone){ const cb=GameState.typing.onDone; GameState.typing.onDone=null; cb(); }
         else TaskEngine.startTask(GameState.taskIndex);
       }
     }
@@ -1184,11 +1115,9 @@ const NarrativeEngine={
 /* ------------------------------ ANTI-CHEAT ------------------------------ */
 const AntiCheat={
   init(){
-    // запрет меню/копирования/выделения
     ["contextmenu","copy","cut","selectstart","dragstart"].forEach(ev=>{
       document.addEventListener(ev,e=>{e.preventDefault(); return false;},true);
     });
-    // уход со страницы во время активного запроса
     document.addEventListener("visibilitychange",()=>{
       if(document.hidden && GameState.scene==="task"){
         this.fail("SIGNAL LOST: связь с кораблём прервана (вкладка скрыта)");
@@ -1211,21 +1140,19 @@ const AntiCheat={
   }
 };
 
-/* ------------------------------ INPUT HANDLER ------------------------------ */
+/* ------------------------------ INPUT ------------------------------ */
 const InputHandler={
   init(){
     cv.addEventListener("mousemove",e=>this.onMove(e));
     cv.addEventListener("mousedown",e=>this.onDown(e));
     cv.addEventListener("mouseup",e=>this.onUp(e));
     cv.addEventListener("mouseleave",()=>{GameState.drag=null;});
-    // touch (минимальная поддержка)
     cv.addEventListener("touchstart",e=>{e.preventDefault();this.onDown(this.toMouse(e));},{passive:false});
     cv.addEventListener("touchmove",e=>{e.preventDefault();this.onMove(this.toMouse(e));},{passive:false});
     cv.addEventListener("touchend",e=>{e.preventDefault();this.onUp(this.toMouse(e));},{passive:false});
   },
   toMouse(e){
     const t=e.touches[0]||e.changedTouches[0];
-    const r=cv.getBoundingClientRect();
     return {clientX:t.clientX,clientY:t.clientY};
   },
   coords(e){
@@ -1242,7 +1169,6 @@ const InputHandler={
       GameState.drag.x=p.x-GameState.drag.offX;
       GameState.drag.y=p.y-GameState.drag.offY;
     }
-    // обновление hover
     GameState.hoverAny=false;
     if(GameState.scene==="title"){
       GameState.hoverAny=inRect(p,{x:(W-260)/2,y:(H-420)/2-20+270,w:260,h:64});
@@ -1272,17 +1198,13 @@ const InputHandler={
 
     if(GameState.scene==="title"){
       const btn={x:(W-260)/2,y:(H-420)/2-20+270,w:260,h:64};
-      if(inRect(p,btn)){
-        NarrativeEngine.startIntro();
-      }
+      if(inRect(p,btn)) NarrativeEngine.startIntro();
       return;
     }
-
     if(GameState.scene==="story"){
       NarrativeEngine.advanceDialog();
       return;
     }
-
     if(GameState.scene==="task"){
       const t=GameState.currentTask;
       if(!t) return;
@@ -1293,7 +1215,6 @@ const InputHandler={
           }
         }
       }else if(t.type==="drag"){
-        // старт drag из пула
         if(t._poolCards){
           for(const c of t._poolCards){
             if(inRect(p,c)){
@@ -1301,14 +1222,12 @@ const InputHandler={
                 x:c.x,y:c.y,w:c.w,h:c.h,text:c.text,slotId:c.slotId,
                 offX:p.x-c.x, offY:p.y-c.y
               };
-              // убрать из пула визуально
               t._poolCards=t._poolCards.filter(x=>x!==c);
               sfx.pick();
               return;
             }
           }
         }
-        // кнопка отправки
         if(t._sendBtn && inRect(p,t._sendBtn)){
           const all=t.slots.every(s=>GameState.requestBuilt && GameState.requestBuilt[s.id]);
           if(all){ TaskEngine.submitDrag(); }
@@ -1317,7 +1236,6 @@ const InputHandler={
       }
       return;
     }
-
     if(GameState.scene==="result"){
       if(GameState._nextBtn && inRect(p,GameState._nextBtn)){
         const cb=GameState.afterResult;
@@ -1326,25 +1244,16 @@ const InputHandler={
       }
       return;
     }
-
     if(GameState.scene==="gameover"){
-      if(GameState._restartBtn && inRect(p,GameState._restartBtn)){
-        this.restart();
-      }
+      if(GameState._restartBtn && inRect(p,GameState._restartBtn)) this.restart();
       return;
     }
-
     if(GameState.scene==="victory"){
-      if(GameState._creditsBtn && inRect(p,GameState._creditsBtn)){
-        GameState.scene="credits";
-      }
+      if(GameState._creditsBtn && inRect(p,GameState._creditsBtn)) GameState.scene="credits";
       return;
     }
-
     if(GameState.scene==="credits"){
-      if(GameState._againBtn && inRect(p,GameState._againBtn)){
-        this.restart();
-      }
+      if(GameState._againBtn && inRect(p,GameState._againBtn)) this.restart();
       return;
     }
   },
@@ -1357,10 +1266,8 @@ const InputHandler={
       if(t && t._slots){
         let placed=false;
         for(const s of t._slots){
-          // проверяем попадание центра карточки в слот
           const cx=d.x+d.w/2, cy=d.y+d.h/2;
           if(cx>=s.x && cx<=s.x+s.w && cy>=s.y && cy<=s.y+s.h){
-            // проверить соответствие слота
             if(d.slotId===s.id){
               GameState.requestBuilt[s.id]=d.text;
               s._flash=1;
@@ -1369,13 +1276,7 @@ const InputHandler={
             }
           }
         }
-        if(!placed){
-          // вернуть в пул
-          sfx.bad();
-        }
-        // пересобрать пул (всё, что не в слотах)
-        t.pool.forEach(p0=>{ delete p0._used; });
-        // просто перерисуется на след. кадре: pool фильтруется по requestBuilt
+        if(!placed) sfx.bad();
       }
     }
   },
@@ -1398,7 +1299,7 @@ const InputHandler={
   }
 };
 
-/* ------------------------------ МАСШТАБИРОВАНИЕ ------------------------------ */
+/* ------------------------------ МАСШТАБ ------------------------------ */
 function resize(){
   const scale=Math.min(window.innerWidth/W, window.innerHeight/H);
   cv.style.width=(W*scale)+"px";
@@ -1407,14 +1308,13 @@ function resize(){
 window.addEventListener("resize",resize);
 resize();
 
-/* ------------------------------ ГЛАВНЫЙ ЦИКЛ ------------------------------ */
+/* ------------------------------ ЦИКЛ ------------------------------ */
 let last=performance.now();
 function loop(now){
   const dt=Math.min(.05,(now-last)/1000);
   last=now;
   GameState.time+=dt;
 
-  // печать текста
   if(GameState.scene==="story" && GameState.typing.text){
     if(GameState.typing.shown < GameState.typing.text.length){
       GameState.typing.shown += dt*38;
@@ -1424,7 +1324,6 @@ function loop(now){
     }
   }
 
-  // сцена
   if(GameState.scene==="title") drawTitle(GameState.time);
   else if(GameState.scene==="story"){
     drawSpace(GameState.time,dt);
@@ -1433,23 +1332,12 @@ function loop(now){
   }
   else if(GameState.scene==="task"){
     drawTaskScreen(GameState.time);
-    // перетаскиваемая карточка поверх всего
-    if(GameState.drag){
-      drawCard(GameState.drag,true,true);
-    }
+    if(GameState.drag) drawCard(GameState.drag,true,true);
   }
-  else if(GameState.scene==="result"){
-    drawResult(GameState.time);
-  }
-  else if(GameState.scene==="gameover"){
-    drawGameOver(GameState.time);
-  }
-  else if(GameState.scene==="victory"){
-    drawVictory(GameState.time);
-  }
-  else if(GameState.scene==="credits"){
-    drawCredits(GameState.time);
-  }
+  else if(GameState.scene==="result") drawResult(GameState.time);
+  else if(GameState.scene==="gameover") drawGameOver(GameState.time);
+  else if(GameState.scene==="victory") drawVictory(GameState.time);
+  else if(GameState.scene==="credits") drawCredits(GameState.time);
 
   drawCursor(GameState.time);
   requestAnimationFrame(loop);
@@ -1460,46 +1348,25 @@ AntiCheat.init();
 InputHandler.init();
 requestAnimationFrame(loop);
 
-/* Переход к сюжетной вставке после 8-й задачи (глава II → III) */
-(function hookChapterTransition(){
+/* Глава II → III (mid-диалог) и финал */
+(function hookTransitions(){
   const origStart=TaskEngine.startTask.bind(TaskEngine);
   TaskEngine.startTask=function(idx){
-    // после задачи 9 (индекс 9) показать mid-диалог один раз
     if(idx===10 && !GameState.flags.midShown){
       GameState.flags.midShown=true;
       GameState.taskIndex=10;
       GameState.dialogQueue=NarrativeEngine.mid.slice();
       GameState.scene="story";
       NarrativeEngine.nextDialog();
-      // после диалога стартуем задачу 10
-      GameState.typing.onDone=()=>{};
-      // подменяем поведение advanceDialog: после очереди вызвать startTask(10)
-      const oldAdv=NarrativeEngine.advanceDialog.bind(NarrativeEngine);
-      NarrativeEngine.advanceDialog=function(){
-        if(GameState.typing.shown < GameState.typing.text.length){
-          GameState.typing.shown=GameState.typing.text.length; return;
-        }
-        if(GameState.dialogQueue.length>0){ this.nextDialog(); return; }
-        NarrativeEngine.advanceDialog=oldAdv;
-        origStart(10);
-      };
+      GameState.typing.onDone=()=>{ origStart(10); };
       return;
     }
-    // перед финалом
     if(idx>=TaskEngine.tasks.length && !GameState.flags.finaleShown){
       GameState.flags.finaleShown=true;
       GameState.dialogQueue=NarrativeEngine.finale.slice();
       GameState.scene="story";
       NarrativeEngine.nextDialog();
-      const oldAdv=NarrativeEngine.advanceDialog.bind(NarrativeEngine);
-      NarrativeEngine.advanceDialog=function(){
-        if(GameState.typing.shown < GameState.typing.text.length){
-          GameState.typing.shown=GameState.typing.text.length; return;
-        }
-        if(GameState.dialogQueue.length>0){ this.nextDialog(); return; }
-        NarrativeEngine.advanceDialog=oldAdv;
-        GameState.scene="victory";
-      };
+      GameState.typing.onDone=()=>{ GameState.scene="victory"; };
       return;
     }
     origStart(idx);
